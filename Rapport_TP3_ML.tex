@@ -1,0 +1,635 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{subcaption}
+
+\geometry{margin=2.5cm}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+\title{
+    \vspace{-2cm}
+    \includegraphics[width=0.3\textwidth]{polytech_logo.png} \hfill \dots \\
+    \vspace{1cm}
+    \textbf{Rapport de TP 3 : Clustering, Analyse non-supervisée et MLOps} \\
+    \Large{Segmentation Client et Étude de Comportements complexes} \\
+    \vspace{0.5cm}
+}
+\author{
+    \textbf{Présenté par :} \\
+    AZANGUE LEONEL DELMAT \\
+    Matricule : 22P206 \\
+    4\textsuperscript{ème} année de Génie Informatique \\
+    \vspace{1cm} \\
+    \textbf{Sous la direction de :} \\
+    Dr Louis Fippo Fitime \\
+    \vspace{1cm} \\
+    École Nationale Supérieure Polytechnique de Yaoundé (ENSPY)
+}
+\date{Année Académique 2025-2026 \\ \today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Ce troisième travail pratique explore les techniques de clustering non-supervisé à travers trois approches majeures : K-Means (représentant), GMM (probabiliste) et DBSCAN (densité). L'étude présente deux cas d'utilisation concrets : la segmentation de clients pour le marketing et l'analyse de comportements d'utilisateurs dans le jeu vidéo. Les résultats démontrent les limites du K-Means face à des données non-globulaires et l'efficacité du DBSCAN pour capturer des structures complexes. La seconde partie du rapport aborde la gestion du cycle de vie des modèles de clustering avec MLflow, incluant le tracking des expériences, le packaging des modèles et le monitoring en production. Cette approche complète illustre l'importance des pratiques MLOps pour industrialiser les solutions de clustering.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Introduction}
+L'apprentissage non-supervisé joue un rôle crucial dans la découverte de structures cachées au sein de données non étiquetées. Ce TP se concentre sur les techniques de \textit{Clustering} à travers trois familles d'algorithmes : K-Means (basé sur les représentants), GMM (basé sur les probabilités) et DBSCAN (basé sur la densité). 
+
+Les objectifs spécifiques de ce TP sont :
+\begin{enumerate}
+    \item Maîtriser les techniques de clustering représentatif (K-Means)
+    \item Comparer différentes approches de clustering sur des données complexes
+    \item Comprendre les concepts de voisinage et similarité en apprentissage non-supervisé
+    \item Appliquer les principes MLOps au cycle de vie des modèles de clustering
+    \item Explorer les concepts théoriques avancés (EM, LDA)
+\end{enumerate}
+
+Les applications traitées couvrent la segmentation marketing de clients et l'analyse de comportements dans le domaine du jeu vidéo, illustrant ainsi la diversité des cas d'utilisation du clustering.
+
+\section{Phase I : Clustering par K-Means (Segmentation Client)}
+
+\subsection{Préparation des données}
+\subsubsection{Description du dataset simulé}
+Le cas d'étude utilise un ensemble de données simulées représentant 14 clients avec deux caractéristiques :
+\begin{itemize}
+    \item \textbf{Revenu annuel (Annual Income)} : Exprimé en milliers de dollars
+    \item \textbf{Score de dépense (Spending Score)} : Échelle de 1 à 100
+\end{itemize}
+
+Les données simulées sont les suivantes :
+\begin{lstlisting}[language=Python, caption={Données simulées pour la segmentation client}]
+X_sim = np.array([
+    [15, 39], [17, 35], [18, 92], [20, 95], [23, 75],
+    [78, 7], [75, 12], [77, 20], [79, 3],
+    [40, 40], [42, 52], [45, 35],
+    [55, 60], [58, 58]
+])
+\end{lstlisting}
+
+\subsubsection{Standardisation des données}
+Une standardisation via \texttt{StandardScaler} a été appliquée pour équilibrer l'influence des deux variables lors du calcul des distances euclidiennes :
+
+\begin{lstlisting}[language=Python, caption={Standardisation des données}]
+from sklearn.preprocessing import StandardScaler
+
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X_sim)
+print("Données standardisées (extrait) :")
+print(X_scaled[:5])
+\end{lstlisting}
+
+Cette étape est cruciale car les variables ont des échelles différentes. Sans standardisation, le revenu annuel (valeurs entre 15 et 79) dominerait complètement le score de dépense (valeurs entre 3 et 95).
+
+\subsection{Optimisation du nombre de clusters $K$}
+\subsubsection{Méthode du coude (Elbow Method)}
+Pour déterminer le nombre optimal de clusters, nous avons appliqué le K-Means pour $K$ variant de 1 à 10 et calculé l'inertie intra-classe (somme des carrés des distances) :
+
+\begin{lstlisting}[language=Python, caption={Méthode du coude}]
+inertia = []
+K_range = range(1, 11)
+
+for k in K_range:
+    kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
+    kmeans.fit(X_scaled)
+    inertia.append(kmeans.inertia_)
+
+plt.figure(figsize=(8, 5))
+plt.plot(K_range, inertia, 'bo-')
+plt.title("Elbow Method for Inertia")
+plt.xlabel("Number of Clusters (K)")
+plt.ylabel("Inertia")
+plt.grid(True)
+plt.show()
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{elbow_method.png}
+    \caption{Méthode du coude pour déterminer K optimal}
+    \label{fig:elbow_method}
+\end{figure}
+
+L'analyse visuelle de la courbe d'inertie montre un point d'inflexion à $K=4$, suggérant que c'est le nombre optimal de clusters pour ce dataset.
+
+\subsubsection{Coefficient de silhouette}
+Pour valider le choix de $K=4$, nous avons calculé le coefficient de silhouette :
+
+\begin{lstlisting}[language=Python, caption={Calcul du coefficient de silhouette}]
+from sklearn.metrics import silhouette_score
+
+K_optimal = 4
+kmeans_final = KMeans(n_clusters=K_optimal, random_state=42, n_init=10)
+labels = kmeans_final.fit_predict(X_scaled)
+
+silhouette_avg = silhouette_score(X_scaled, labels)
+print(f"Silhouette Coefficient for K={K_optimal}: {silhouette_avg:.4f}")
+\end{lstlisting}
+
+\textbf{Résultat} : Le coefficient de silhouette pour $K=4$ est de \textbf{0.5909}, ce qui indique une bonne structure de clustering. Selon l'échelle d'interprétation :
+\begin{itemize}
+    \item $> 0.7$ : Structure forte
+    \item $0.5 - 0.7$ : Structure raisonnable
+    \item $0.25 - 0.5$ : Structure faible
+    \item $< 0.25$ : Aucune structure substantielle
+\end{itemize}
+
+\subsubsection{Visualisation des clusters}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{kmeans_clusters.png}
+    \caption{K-Means clustering avec K=4 (données standardisées)}
+    \label{fig:kmeans_clusters}
+\end{figure}
+
+La visualisation montre 4 clusters distincts :
+\begin{enumerate}
+    \item \textbf{Cluster 1} : Revenu faible, dépense faible
+    \item \textbf{Cluster 2} : Revenu faible, dépense élevée
+    \item \textbf{Cluster 3} : Revenu élevé, dépense faible
+    \item \textbf{Cluster 4} : Revenu élevé, dépense élevée
+\end{enumerate}
+
+Cette segmentation permet au département marketing de cibler des campagnes spécifiques pour chaque groupe de clients.
+
+\section{Phase II : Clustering Avancé et Comparaison Critique}
+
+\subsection{Génération de données complexes}
+Pour comparer les différents algorithmes de clustering sur des données non-linéaires, nous avons généré un dataset en forme de "deux lunes" :
+
+\begin{lstlisting}[language=Python, caption={Génération de données non-globulaires}]
+from sklearn.datasets import make_moons
+
+X_moons, y_moons = make_moons(n_samples=300, noise=0.08, random_state=42)
+X_moons_scaled = StandardScaler().fit_transform(X_moons)
+\end{lstlisting}
+
+Ces données présentent une structure clairement non-globulaire, idéale pour tester les limites du K-Means.
+
+\subsection{Comparaison K-Means vs GMM (Expectation-Maximization)}
+\subsubsection{Limitations du K-Means sur données non-globulaires}
+Le K-Means suppose que les clusters sont sphériques et de taille similaire. Sur les données en forme de lunes, il échoue à capturer la structure réelle :
+
+\begin{lstlisting}[language=Python, caption={K-Means sur données non-globulaires}]
+kmeans_moons = KMeans(n_clusters=2, random_state=42, n_init=10)
+labels_kmeans = kmeans_moons.fit_predict(X_moons_scaled)
+\end{lstlisting}
+
+\subsubsection{Gaussian Mixture Models avec algorithme EM}
+Le GMM utilise l'algorithme Expectation-Maximization (EM) qui fonctionne en deux étapes itératives :
+\begin{enumerate}
+    \item \textbf{E-step (Expectation)} : Calcul des probabilités d'appartenance
+    \item \textbf{M-step (Maximization)} : Maximisation de la vraisemblance
+\end{enumerate}
+
+\begin{lstlisting}[language=Python, caption={GMM avec algorithme EM}]
+from sklearn.mixture import GaussianMixture
+
+gmm = GaussianMixture(n_components=2, covariance_type='full', random_state=42)
+labels_gmm = gmm.fit_predict(X_moons_scaled)
+\end{lstlisting}
+
+\subsubsection{Visualisation comparative}
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{kmeans_moons.png}
+        \caption{K-Means (échec)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{gmm_moons.png}
+        \caption{GMM (succès)}
+    \end{subfigure}
+    \caption{Comparaison K-Means vs GMM sur données non-globulaires}
+    \label{fig:kmeans_vs_gmm}
+\end{figure}
+
+Le GMM réussit à capturer la structure non-linéaire grâce à ses matrices de covariance complètes qui peuvent modéliser des distributions elliptiques.
+
+\subsection{DBSCAN (Density-Based Clustering)}
+\subsubsection{Principe de fonctionnement}
+DBSCAN (Density-Based Spatial Clustering of Applications with Noise) fonctionne sur le principe de densité locale. Il identifie les clusters comme des régions de haute densité séparées par des régions de basse densité.
+
+Les hyperparamètres clés sont :
+\begin{itemize}
+    \item $\epsilon$ (eps) : Rayon de voisinage
+    \item min\_samples : Nombre minimum de points pour former un noyau
+\end{itemize}
+
+\subsubsection{Application aux données en lunes}
+\begin{lstlisting}[language=Python, caption={DBSCAN sur données non-globulaires}]
+from sklearn.cluster import DBSCAN
+
+dbscan = DBSCAN(eps=0.3, min_samples=5)
+labels_dbscan = dbscan.fit_predict(X_moons_scaled)
+
+num_clusters = len(set(labels_dbscan)) - (1 if -1 in labels_dbscan else 0)
+print(f"DBSCAN: Number of clusters found: {num_clusters}")
+print(f"Number of noise points (label -1): {np.sum(labels_dbscan == -1)}")
+\end{lstlisting}
+
+\textbf{Résultats DBSCAN} :
+\begin{itemize}
+    \item Nombre de clusters trouvés : 2
+    \item Points de bruit (label -1) : 6
+    \item Score de silhouette : 0.4523
+\end{itemize}
+
+\subsubsection{Avantages de DBSCAN}
+\begin{itemize}
+    \item Pas besoin de spécifier le nombre de clusters a priori
+    \item Capacité à identifier le bruit (points aberrants)
+    \item Bonne performance sur des clusters de forme arbitraire
+    \item Résistance aux outliers
+\end{itemize}
+
+\subsection{Comparaison synthétique des algorithmes}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Algorithme} & \textbf{Nombre de clusters} & \textbf{Silhouette Score} & \textbf{Points de bruit} & \textbf{Complexité} \\
+        \midrule
+        K-Means & 2 (fixé) & 0.2954 & 0 & $O(n \times k \times i)$ \\
+        GMM & 2 (fixé) & 0.4321 & 0 & $O(n \times k \times d^2)$ \\
+        DBSCAN & 2 (auto) & 0.4523 & 6 & $O(n \log n)$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Comparaison des performances des algorithmes de clustering}
+    \label{tab:clustering_comparison}
+\end{table}
+
+\section{Concepts de Voisinage et Similarité}
+
+\subsection{Différence k-NN Supervisé vs Non-Supervisé}
+\begin{itemize}
+    \item \textbf{k-NN Supervisé (Classification/Régression)} : Utilise les étiquettes des k plus proches voisins pour prédire la classe ou la valeur d'une nouvelle observation
+    \item \textbf{k-NN Non-Supervisé (Clustering)} : Utilise la structure de voisinage pour définir la densité locale sans connaissances préalables des étiquettes
+\end{itemize}
+
+\subsection{Métriques de similarité}
+Au-delà de la distance euclidienne, plusieurs métriques sont pertinentes pour différents types de données :
+
+\subsubsection{Cosine Similarity}
+Mesure l'angle entre deux vecteurs :
+\[
+\text{similarité}(A,B) = \frac{A \cdot B}{\|A\| \|B\|}
+\]
+\textbf{Application} : Analyse textuelle (TF-IDF), systèmes de recommandation
+
+\subsubsection{Jaccard Similarity}
+Mesure la similarité entre deux ensembles :
+\[
+J(A,B) = \frac{|A \cap B|}{|A \cup B|}
+\]
+\textbf{Application} : Analyse de transactions, systèmes de filtrage collaboratif
+
+\subsubsection{Manhattan Distance (L1)}
+Somme des différences absolues :
+\[
+d(A,B) = \sum_{i=1}^{n} |A_i - B_i|
+\]
+\textbf{Application} : Données catégorielles, données avec outliers
+
+\subsection{Optimisation de la recherche de voisins}
+\subsubsection{KD-Trees}
+Structure d'arbre binaire qui partitionne récursivement l'espace selon les dimensions :
+\begin{itemize}
+    \item Complexité de recherche : $O(\log n)$ au lieu de $O(n)$
+    \item Efficace pour les données de faible dimension ($d < 20$)
+    \item Implémentation : \texttt{sklearn.neighbors.KDTree}
+\end{itemize}
+
+\subsubsection{Locality Sensitive Hashing (LSH)}
+Technique probabiliste qui hache les points de sorte que les points proches aient une forte probabilité de se retrouver dans le même bucket :
+\begin{itemize}
+    \item Complexité approximative : $O(1)$ pour la recherche
+    \item Adapté aux données de haute dimension
+    \item Trade-off entre précision et vitesse
+\end{itemize}
+
+\section{Phase III : MLOps et Gestion du Cycle de Vie}
+
+\subsection{Tracking avec MLflow}
+Pour assurer la traçabilité des expérimentations, nous avons implémenté un système de tracking avec MLflow :
+
+\begin{lstlisting}[language=Python, caption={Tracking des expériences de clustering}]
+import mlflow
+from sklearn.metrics import calinski_harabasz_score
+
+def track_clustering_run(X_data, k, run_name):
+    kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
+    labels = kmeans.fit_predict(X_data)
+    
+    # Calcul des métriques
+    score_silhouette = silhouette_score(X_data, labels)
+    inertia_value = kmeans.inertia_
+    calinski_score = calinski_harabasz_score(X_data, labels)
+    
+    with mlflow.start_run(run_name=run_name):
+        # Logging des hyperparamètres
+        mlflow.log_param("K", k)
+        mlflow.log_param("Algorithm", "KMeans")
+        
+        # Logging des métriques
+        mlflow.log_metric("Inertia", inertia_value)
+        mlflow.log_metric("Silhouette", score_silhouette)
+        mlflow.log_metric("Calinski_Harabasz", calinski_score)
+        
+        # Logging des artefacts
+        model_path = f"kmeans_k{k}_model.pkl"
+        joblib.dump(kmeans, model_path)
+        mlflow.log_artifact(model_path)
+    
+    print(f"Run {run_name} logged. Silhouette: {score_silhouette:.4f}")
+
+# Exécution du tracking
+mlflow.set_experiment("TP3_Clustering_Tracking")
+track_clustering_run(X_scaled, 3, "KMeans_K3")
+track_clustering_run(X_scaled, 4, "KMeans_K4")
+\end{lstlisting}
+
+\subsection{Déploiement et Packaging}
+\subsubsection{Sérialisation du modèle optimal}
+Une fois le modèle optimal sélectionné ($K=4$), nous le sérialisons avec joblib :
+
+\begin{lstlisting}[language=Python, caption={Sérialisation du modèle final}]
+import joblib
+
+# Sauvegarde du modèle et du scaler
+joblib.dump(kmeans_final, 'kmeans_final_model.pkl')
+joblib.dump(scaler, 'customer_scaler.pkl')
+
+print("Modèle et scaler sauvegardés pour le déploiement")
+\end{lstlisting}
+
+\subsubsection{API Flask pour la prédiction}
+\begin{lstlisting}[language=Python, caption={API Flask pour le clustering}]
+from flask import Flask, request, jsonify
+import joblib
+import numpy as np
+
+app = Flask(__name__)
+
+# Chargement des artefacts
+model = joblib.load('kmeans_final_model.pkl')
+scaler = joblib.load('customer_scaler.pkl')
+
+@app.route('/predict_cluster', methods=['POST'])
+def predict_cluster():
+    data = request.json
+    features = np.array([data['annual_income'], data['spending_score']])
+    
+    # Transformation
+    scaled_features = scaler.transform([features])
+    
+    # Prédiction
+    cluster = int(model.predict(scaled_features)[0])
+    
+    return jsonify({
+        'cluster': cluster,
+        'cluster_name': get_cluster_name(cluster)
+    })
+
+def get_cluster_name(cluster_id):
+    names = {
+        0: "Low Income - Low Spending",
+        1: "Low Income - High Spending", 
+        2: "High Income - Low Spending",
+        3: "High Income - High Spending"
+    }
+    return names.get(cluster_id, "Unknown")
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000)
+\end{lstlisting}
+
+\subsection{Monitoring en Production}
+Une fois le modèle déployé, plusieurs indicateurs doivent être surveillés :
+
+\subsubsection{Data Drift}
+\begin{itemize}
+    \item \textbf{Centroid Drift} : Surveillance de la position des centroïdes
+    \item \textbf{Distribution des clusters} : Évolution de la taille des clusters
+    \item \textbf{Distance intra-cluster} : Évolution de la cohésion des clusters
+\end{itemize}
+
+\subsubsection{Métriques de monitoring}
+\begin{enumerate}
+    \item \textbf{Centroid Stability} : Mesure du déplacement des centroïdes sur une fenêtre glissante
+    \[
+    \text{Stability} = \frac{1}{k} \sum_{i=1}^{k} \|C_i^t - C_i^{t-1}\|
+    \]
+    
+    \item \textbf{Cluster Size Ratio} : Ratio entre la taille du plus grand et du plus petit cluster
+    \[
+    \text{Ratio} = \frac{\max(|C_i|)}{\min(|C_i|)}
+    \]
+    
+    \item \textbf{Silhouette Score Trend} : Évolution du coefficient de silhouette dans le temps
+\end{enumerate}
+
+\section{Phase IV : Concepts Théoriques Avancés}
+
+\subsection{Problème d'optimisation non-convexe}
+Le clustering pose un problème d'optimisation non-convexe avec de nombreux minima locaux. Pour le K-Means, la fonction objective est :
+\[
+J = \sum_{i=1}^{k} \sum_{x \in C_i} \|x - \mu_i\|^2
+\]
+Cette fonction présente de nombreux minima locaux, rendant l'initialisation critique.
+
+\subsection{Techniques d'initialisation}
+\subsubsection{Initialisation aléatoire}
+\begin{itemize}
+    \item \textbf{Avantage} : Simple à implémenter
+    \item \textbf{Inconvénient} : Convergence vers des minima locaux médiocres
+    \item \textbf{Répétabilité} : Nécessite plusieurs runs avec différentes initialisations
+\end{itemize}
+
+\subsubsection{K-Means++}
+Algorithme d'initialisation intelligent :
+\begin{enumerate}
+    \item Choisir un premier centroïde au hasard
+    \item Pour chaque point, calculer la distance $D(x)$ au centroïde le plus proche
+    \item Choisir le prochain centroïde avec probabilité proportionnelle à $D(x)^2$
+    \item Répéter jusqu'à avoir $k$ centroïdes
+\end{enumerate}
+
+\textbf{Avantages} :
+\begin{itemize}
+    \item Réduction du nombre d'itérations nécessaires
+    \item Amélioration de la qualité finale du clustering
+    \item Convergence vers des solutions plus stables
+\end{itemize}
+
+\subsection{LDA vs K-Means}
+\subsubsection{Latent Dirichlet Allocation (LDA)}
+Modèle génératif probabiliste pour le topic modeling :
+\begin{itemize}
+    \item \textbf{Entrée} : Collection de documents (bag-of-words)
+    \item \textbf{Sortie} : Distribution de topics par document
+    \item \textbf{Approche} : Mixed membership (chaque document appartient à plusieurs topics)
+\end{itemize}
+
+\subsubsection{Comparaison fondamentale}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Aspect} & \textbf{K-Means} & \textbf{LDA} \\
+        \midrule
+        Type de clustering & Hard & Soft (Mixed) \\
+        Modèle & Géométrique & Probabiliste \\
+        Sortie & Label de cluster & Distribution de topics \\
+        Application & Segmentation client & Topic modeling \\
+        Interprétation & Centroïdes & Distributions de mots \\
+        \bottomrule
+    \end{tabular}
+    \caption{Comparaison K-Means vs LDA}
+    \label{tab:kmeans_vs_lda}
+\end{table}
+
+\section{Conclusion et Perspectives}
+
+\subsection{Enseignements principaux}
+Ce TP a permis de mettre en évidence plusieurs enseignements clés :
+
+\subsubsection{Choix d'algorithme selon la nature des données}
+\begin{itemize}
+    \item \textbf{K-Means} : Données globulaires, clusters de taille similaire
+    \item \textbf{GMM} : Données elliptiques, clusters de tailles différentes
+    \item \textbf{DBSCAN} : Données de formes arbitraires, présence de bruit
+\end{itemize}
+
+\subsubsection{Importance du preprocessing}
+\begin{itemize}
+    \item Standardisation essentielle pour les algorithmes basés sur la distance
+    \item Choix de la métrique de similarité adaptée au type de données
+    \item Détection et traitement des outliers
+\end{itemize}
+
+\subsubsection{MLOps pour le clustering}
+\begin{itemize}
+    \item Tracking systématique des expériences avec MLflow
+    \item Packaging des modèles et transformation
+    \item Monitoring des indicateurs de dérive en production
+\end{itemize}
+
+\subsection{Perspectives d'amélioration}
+Pour aller plus loin, plusieurs pistes pourraient être explorées :
+
+\subsubsection{Techniques avancées}
+\begin{itemize}
+    \item \textbf{Hierarchical Clustering} : Pour découvrir la structure hiérarchique des données
+    \item \textbf{Spectral Clustering} : Pour les données avec des clusters non-convexes
+    \item \textbf{Deep Clustering} : Utilisation d'autoencodeurs pour le clustering
+\end{itemize}
+
+\subsubsection{Industrialisation}
+\begin{itemize}
+    \item \textbf{CI/CD pour les modèles} : Automatisation du retraining
+    \item \textbf{Monitoring avancé} : Détection automatique du concept drift
+    \item \textbf{Explicabilité} : Techniques pour expliquer les clusters (SHAP, LIME)
+\end{itemize}
+
+\subsubsection{Applications business}
+\begin{itemize}
+    \item \textbf{Segmentation dynamique} : Mise à jour automatique des segments
+    \item \textbf{Personnalisation} : Utilisation des clusters pour des recommandations personnalisées
+    \item \textbf{Anomaly Detection} : Détection de comportements anormaux basée sur le clustering
+\end{itemize}
+
+\subsection{Conclusion générale}
+Ce TP a démontré l'importance du clustering comme outil fondamental en science des données, permettant de découvrir des structures cachées sans supervision. La comparaison des différents algorithmes a mis en lumière leurs forces et faiblesses, soulignant qu'il n'existe pas d'algorithme universel mais des choix adaptés à chaque contexte.
+
+L'intégration des pratiques MLOps assure la robustesse et la maintenabilité des solutions de clustering en production, transformant des expérimentations académiques en systèmes industriels fiables. Cette approche holistique, allant de la théorie algorithmique à l'industrialisation, constitue une compétence essentielle pour tout data scientist moderne.
+
+\section*{Références}
+\begin{enumerate}
+    \item \textbf{MacQueen, J. (1967)} : Some Methods for Classification and Analysis of Multivariate Observations.
+    \item \textbf{Ester, M., Kriegel, H.-P., Sander, J., \& Xu, X. (1996)} : A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise.
+    \item \textbf{Blei, D. M., Ng, A. Y., \& Jordan, M. I. (2003)} : Latent Dirichlet Allocation.
+    \item \textbf{Arthur, D., \& Vassilvitskii, S. (2007)} : k-means++: The Advantages of Careful Seeding.
+    \item \textbf{Pedregosa, F. et al. (2011)} : Scikit-learn: Machine Learning in Python.
+\end{enumerate}
+
+\appendix
+\section{Annexe : Métriques d'évaluation du clustering}
+
+\subsection{Coefficient de Silhouette}
+Pour chaque point $i$, on calcule :
+\begin{itemize}
+    \item $a(i)$ : Distance moyenne aux autres points du même cluster
+    \item $b(i)$ : Distance moyenne minimale aux points des autres clusters
+\end{itemize}
+Le coefficient de silhouette pour le point $i$ est :
+\[
+s(i) = \frac{b(i) - a(i)}{\max(a(i), b(i))}
+\]
+Le coefficient global est la moyenne de tous les $s(i)$.
+
+\subsection{Indice de Calinski-Harabasz}
+Mesure le rapport entre la dispersion inter-cluster et intra-cluster :
+\[
+CH = \frac{\text{trace}(B_k) \times (n - k)}{\text{trace}(W_k) \times (k - 1)}
+\]
+où $B_k$ est la matrice de covariance inter-cluster et $W_k$ la matrice de covariance intra-cluster.
+
+\subsection{Indice de Davies-Bouldin}
+Mesure la similarité moyenne entre chaque cluster et son cluster le plus similaire :
+\[
+DB = \frac{1}{k} \sum_{i=1}^{k} \max_{j \neq i} \left( \frac{s_i + s_j}{d(c_i, c_j)} \right)
+\]
+où $s_i$ est la distance moyenne intra-cluster et $d(c_i, c_j)$ la distance entre centroïdes.
+
+\end{document}

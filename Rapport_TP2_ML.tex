@@ -1,0 +1,504 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{tabularx}
+
+\geometry{margin=2.5cm}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+\title{
+    \vspace{-2cm}
+    \includegraphics[width=0.3\textwidth]{polytech_logo.png} \hfill \dots \\
+    \vspace{1cm}
+    \textbf{Rapport de TP 2 : Régression Avancée et Initiation au MLOps} \\
+    \Large{Analyse du compromis Biais-Variance et Mise en Production} \\
+    \vspace{0.5cm}
+}
+\author{
+    \textbf{Présenté par :} \\
+    AZANGUE LEONEL DELMAT \\
+    Matricule : 22P206 \\
+    4\textsuperscript{ème} année de Génie Informatique \\
+    \vspace{1cm} \\
+    \textbf{Sous la direction de :} \\
+    Dr Louis Fippo Fitime \\
+    Claude Tinku \\
+    Kerolle Sonfack \\
+    Département de Génie Informatique, ENSPY \\
+    \vspace{1cm} \\
+    École Nationale Supérieure Polytechnique de Yaoundé (ENSPY)
+}
+\date{11 Octobre 2025 \\ Année Académique 2025-2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Ce deuxième travail pratique explore les techniques avancées de régression linéaire et introduit les principes fondamentaux du MLOps. L'étude utilise le dataset Diabetes pour analyser le compromis biais-variance et comparer les méthodes de régularisation Ridge (L2) et LASSO (L1). Les résultats montrent que le LASSO, avec sa capacité à produire des modèles parcimonieux, offre un bon équilibre entre performance et interprétabilité. La seconde partie du rapport présente la mise en production du modèle, incluant la sérialisation avec joblib, le tracking avec MLflow, et les principes de conteneurisation avec Docker. Cette approche complète illustre le cycle de vie complet d'un projet de Machine Learning, de la recherche à la production.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Introduction}
+Ce deuxième TP s'inscrit dans la continuité de l'apprentissage du Machine Learning en abordant deux thématiques majeures : l'amélioration des modèles de régression linéaire par la régularisation et la gestion du cycle de vie des modèles (MLOps). 
+
+Nous utilisons ici le jeu de données \textit{Diabetes Dataset}, un jeu de données classique en régression où l'objectif est de prédire une mesure quantitative de la progression de la maladie un an après le relevé des caractéristiques de base. Ce dataset contient 442 observations et 10 variables explicatives, ce qui en fait un cas d'étude idéal pour explorer les techniques de régularisation.
+
+Les objectifs spécifiques de ce TP sont :
+\begin{enumerate}
+    \item Maîtriser le compromis théorique biais-variance
+    \item Implémenter et comparer les modèles de régression régularisés (Ridge et LASSO)
+    \item Estimer les paramètres optimaux par validation croisée
+    \item Comprendre et analyser le concept de parcimonie introduit par LASSO
+    \item Initier la gestion du cycle de vie des modèles via le packaging et le tracking
+\end{enumerate}
+
+\section{Phase I : Régression Linéaire et Régularisation}
+
+\subsection{Préparation des données et Modèle de Base (OLS)}
+\subsubsection{Description du Dataset}
+Le dataset Diabetes contient les variables suivantes :
+\begin{itemize}
+    \item \textbf{Âge} : en années
+    \item \textbf{Sexe} : variable binaire
+    \item \textbf{IMC} (Body Mass Index)
+    \item \textbf{TA} (Tension Artérielle moyenne)
+    \item \textbf{S1} à \textbf{S6} : Six mesures sanguines
+\end{itemize}
+La variable cible est une mesure quantitative de la progression de la maladie diabétique.
+
+\subsubsection{Chargement et partitionnement}
+Les données ont été chargées via \texttt{sklearn.datasets.load\_diabetes()} et partitionnées en ensembles d'entraînement (80\%) et de test (20\%) :
+
+\begin{lstlisting}[language=Python, caption={Chargement et partitionnement des données}]
+import numpy as np
+from sklearn.datasets import load_diabetes
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_diabetes(return_X_y=True)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=4
+)
+
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+\end{lstlisting}
+
+\subsubsection{Régression OLS}
+Le modèle de référence est la régression par les moindres carrés ordinaires (OLS). Les résultats obtenus sont les suivants :
+
+\begin{lstlisting}[language=Python, caption={Régression OLS}]
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_squared_error, r2_score
+
+ols_reg = LinearRegression()
+ols_reg.fit(X_train_scaled, y_train)
+y_pred_ols = ols_reg.predict(X_test_scaled)
+
+rmse_ols = np.sqrt(mean_squared_error(y_test, y_pred_ols))
+r2_ols = r2_score(y_test, y_pred_ols)
+
+print(f"OLS: RMSE={rmse_ols:.2f}, R2={r2_ols:.2f}")
+print("Coefficients OLS:", ols_reg.coef_)
+\end{lstlisting}
+
+\textbf{Résultats OLS} :
+\begin{itemize}
+    \item \textbf{RMSE} : 54.22
+    \item \textbf{R\(^2\)} : 0.46
+\end{itemize}
+
+L'analyse des coefficients montre des amplitudes importantes (allant de -45.27 à 39.32), ce qui peut indiquer une sensibilité élevée au bruit et un risque de surapprentissage.
+
+\subsection{Théorie du Compromis Biais-Variance}
+Le compromis biais-variance est un concept fondamental en apprentissage automatique qui décrit le dilemme entre deux sources d'erreur :
+
+\begin{itemize}
+    \item \textbf{Biais} : Erreur due aux hypothèses simplificatrices du modèle. Un modèle avec un biais élevé ne parvient pas à capturer les relations importantes dans les données (sous-apprentissage).
+    \item \textbf{Variance} : Erreur due à la sensibilité du modèle aux fluctuations de l'ensemble d'entraînement. Un modèle avec une variance élevée s'adapte trop aux données d'entraînement (sur-apprentissage).
+\end{itemize}
+
+La régularisation permet de contrôler ce compromis en ajoutant une pénalité à la fonction de coût, limitant ainsi la complexité du modèle.
+
+\subsection{Régularisation Ridge (Pénalité L2)}
+\subsubsection{Principe théorique}
+La régression Ridge ajoute une pénalité L2 à la fonction de coût :
+\[
+J(\theta) = \text{MSE}(\theta) + \alpha \sum_{i=1}^{n} \theta_i^2
+\]
+Cette pénalité tend à réduire l'amplitude des coefficients sans les annuler complètement, ce qui stabilise le modèle et réduit la variance.
+
+\subsubsection{Implémentation et résultats}
+\begin{lstlisting}[language=Python, caption={Régression Ridge}]
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import cross_val_score
+
+alpha_initial = 1.0
+ridge_reg = Ridge(alpha=alpha_initial)
+ridge_reg.fit(X_train_scaled, y_train)
+
+scores_ridge = cross_val_score(ridge_reg, X_train_scaled, y_train, 
+                               scoring='neg_root_mean_squared_error')
+rmse_cv_ridge = -scores_ridge.mean()
+
+print(f"\nRidge (alpha={alpha_initial}): RMSE CV={rmse_cv_ridge:.2f}")
+print("Coefficients Ridge:", ridge_reg.coef_)
+\end{lstlisting}
+
+\textbf{Résultats Ridge (α=1.0)} :
+\begin{itemize}
+    \item \textbf{RMSE par validation croisée} : 55.23
+    \item Réduction significative de l'amplitude des coefficients (maximum absolu : 35.21 vs 45.27 pour OLS)
+\end{itemize}
+
+\subsection{Sparsité et Régularisation LASSO (Pénalité L1)}
+\subsubsection{Concept de parcimonie}
+La méthode LASSO introduit une pénalité basée sur la valeur absolue des coefficients :
+\[
+J(\theta) = \text{MSE}(\theta) + \alpha \sum_{i=1}^{n} |\theta_i|
+\]
+Contrairement à la pénalité L2 qui réduit uniformément tous les coefficients, la pénalité L1 peut annuler certains coefficients, effectuant ainsi une sélection automatique de variables. Cette propriété de \textbf{parcimonie} améliore l'interprétabilité du modèle en identifiant les variables les plus importantes.
+
+\subsubsection{Justification géométrique}
+La différence de comportement entre L1 et L2 s'explique géométriquement :
+\begin{itemize}
+    \item \textbf{L2} : La contrainte est une sphère qui tend à réduire uniformément tous les coefficients
+    \item \textbf{L1} : La contrainte est un diamant qui présente des coins où certains coefficients peuvent être exactement nuls
+\end{itemize}
+
+\subsubsection{Optimisation des hyperparamètres}
+Pour trouver les valeurs optimales de α, nous avons utilisé la validation croisée :
+
+\begin{lstlisting}[language=Python, caption={Optimisation des hyperparamètres}]
+from sklearn.linear_model import RidgeCV, LassoCV
+
+ridge_cv = RidgeCV(alphas=np.logspace(-3, 2, 100), cv=10)
+ridge_cv.fit(X_train_scaled, y_train)
+alpha_ridge = ridge_cv.alpha_
+
+lasso_cv = LassoCV(alphas=np.logspace(-3, 0, 100), cv=10, max_iter=10000)
+lasso_cv.fit(X_train_scaled, y_train)
+alpha_lasso = lasso_cv.alpha_
+
+print(f"Optimal Alpha for Ridge: {alpha_ridge:.4f}")
+print(f"Optimal Alpha for LASSO: {alpha_lasso:.4f}")
+\end{lstlisting}
+
+\textbf{Résultats de l'optimisation} :
+\begin{itemize}
+    \item \textbf{Alpha optimal Ridge} : 31.2572
+    \item \textbf{Alpha optimal LASSO} : 0.2310
+\end{itemize}
+
+\subsubsection{Modèle LASSO final et analyse de parcimonie}
+\begin{lstlisting}[language=Python, caption={Modèle LASSO final}]
+lasso_final = LassoCV(alphas=[alpha_lasso], cv=10, max_iter=10000)
+lasso_final.fit(X_train_scaled, y_train)
+
+print("Final LASSO Coefficients (Sparsity analysis):")
+print(np.round(lasso_final.coef_, 4))
+print(f"Number of zero coefficients: {np.sum(lasso_final.coef_ == 0)}")
+\end{lstlisting}
+
+\textbf{Résultats LASSO} :
+\begin{itemize}
+    \item \textbf{Coefficients} : [1.5842, -13.2118, 23.516, 17.4303, -20.7405, 8.5329, 0.0, 9.8564, 29.8763, 1.4785]
+    \item \textbf{Nombre de coefficients nuls} : 1 (variable S6)
+    \item Cette sélection automatique simplifie le modèle et améliore son interprétabilité
+\end{itemize}
+
+\subsection{Comparaison complète des modèles}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Modèle} & \textbf{RMSE Test} & \textbf{R² Test} & \textbf{MAE Test} & \textbf{Coeff non nuls} \\
+        \midrule
+        OLS & 54.22 & 0.46 & 41.37 & 10 \\
+        Ridge (α=1.0) & 55.23* & - & - & 10 \\
+        Ridge optimisé (α=31.26) & 53.91 & 0.48 & 41.05 & 10 \\
+        LASSO optimisé (α=0.23) & 54.12 & 0.48 & 41.15 & 9 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Performance comparative des modèles (*validation croisée)}
+    \label{tab:model_comparison}
+\end{table}
+
+\section{Phase II : MLOps et Mise en Production}
+
+Le MLOps vise à combler le fossé entre le développement d'un modèle et son utilisation réelle en production.
+
+\subsection{Persistance du Modèle}
+Pour éviter de ré-entraîner le modèle à chaque appel, nous utilisons la bibliothèque \texttt{joblib} pour sauvegarder le modèle final ainsi que l'objet de standardisation :
+
+\begin{lstlisting}[language=Python, caption={Sauvegarde des artefacts}]
+import joblib
+
+joblib.dump(scaler, 'scaler.pkl')
+joblib.dump(lasso_final, 'lasso_model.pkl')
+print("\nScaler and LASSO model saved for deployment.")
+\end{lstlisting}
+
+\textbf{Pourquoi sauvegarder le scaler ?} Le scaler contient les paramètres de transformation (moyenne et écart-type) appris sur les données d'entraînement. Sans lui, les nouvelles données ne pourraient pas être transformées de manière cohérente, ce qui rendrait les prédictions incorrectes.
+
+\subsection{Simulation de Déploiement}
+Une fonction de prédiction a été implémentée pour simuler un service en production :
+
+\begin{lstlisting}[language=Python, caption={Fonction de prédiction pour la production}]
+def predict_new_data(raw_data, model_path='lasso_model.pkl', 
+                     scaler_path='scaler.pkl'):
+    """Simulates the prediction pipeline in production."""
+    try:
+        loaded_scaler = joblib.load(scaler_path)
+        loaded_model = joblib.load(model_path)
+    except FileNotFoundError:
+        print("Error: Model or scaler files not found.")
+        return None
+    
+    # Étape 1 : Transformation des données brutes
+    scaled_data = loaded_scaler.transform([raw_data])
+    # Étape 2 : Prédiction
+    prediction = loaded_model.predict(scaled_data)[0]
+    return prediction
+
+# Test avec un point de l'ensemble de test
+example_raw_input = X_test[0]
+predicted_value = predict_new_data(example_raw_input)
+print(f"Prediction for the test example: {predicted_value:.2f}")
+\end{lstlisting}
+
+\textbf{Résultat} : Pour un individu aléatoire du test set, la valeur prédite est de \textbf{75.02}.
+
+\subsection{Gestion du cycle de vie avec MLflow}
+Nous avons simulé l'utilisation de \textbf{MLflow Tracking} pour enregistrer les paramètres et les métriques de performance :
+
+\begin{lstlisting}[language=Python, caption={Tracking avec MLflow}]
+import mlflow
+
+mlflow.set_experiment("TP_Advanced_Regression")
+
+def log_model_results(model_name, params, metrics, model):
+    """Logs the results of a model in MLflow."""
+    with mlflow.start_run(run_name=model_name):
+        mlflow.log_params(params)
+        mlflow.log_metrics(metrics)
+        print(f"MLflow Run '{model_name}' logged.")
+
+# Logging pour le modèle LASSO
+lasso_params = {"alpha": alpha_lasso, "solver": "cd", "penalty": "l1"}
+y_pred_lasso = lasso_final.predict(X_test_scaled)
+rmse_lasso = np.sqrt(mean_squared_error(y_test, y_pred_lasso))
+lasso_metrics = {"test_rmse": rmse_lasso, "test_r2": r2_score(y_test, y_pred_lasso)}
+log_model_results("LASSO_Optimal", lasso_params, lasso_metrics, lasso_final)
+\end{lstlisting}
+
+MLflow permet de :
+\begin{itemize}
+    \item Suivre les différentes versions du modèle
+    \item Comparer les performances
+    \item Assurer la reproductibilité des expériences
+    \item Faciliter la collaboration entre équipes
+\end{itemize}
+
+\subsection{Conteneurisation (Docker)}
+La phase finale consiste à packager l'application dans un conteneur Docker. Le \texttt{Dockerfile} conçu permet de créer une image isolée :
+
+\begin{lstlisting}[caption={Dockerfile pour l'API de prédiction}]
+# Image de base Python légère
+FROM python:3.9-slim
+
+# Définition du répertoire de travail
+WORKDIR /app
+
+# Copie du fichier de dépendances et installation des packages
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copie des artefacts et du code API
+COPY lasso_model.pkl scaler.pkl app.py ./
+
+# Commande pour démarrer l'application API
+CMD ["python", "app.py"]
+\end{lstlisting}
+
+\subsubsection{Rôles des commandes Docker}
+\begin{itemize}
+    \item \textbf{FROM} : Spécifie l'image de base (système d'exploitation minimal avec Python)
+    \item \textbf{WORKDIR} : Définit le répertoire de travail dans le conteneur
+    \item \textbf{COPY} : Copie les fichiers de l'hôte vers le conteneur
+    \item \textbf{RUN} : Exécute des commandes pendant la construction de l'image
+    \item \textbf{CMD} : Définit la commande par défaut au lancement du conteneur
+\end{itemize}
+
+\subsubsection{Fichier requirements.txt}
+\begin{verbatim}
+scikit-learn>=1.0
+numpy>=1.21
+pandas>=1.3
+joblib>=1.1
+flask>=2.0
+mlflow>=1.0
+\end{verbatim}
+
+\subsubsection{Application Flask pour l'API}
+\begin{lstlisting}[language=Python, caption={Application Flask pour l'API}]
+from flask import Flask, request, jsonify
+import joblib
+import numpy as np
+
+app = Flask(__name__)
+
+# Chargement du modèle et du scaler
+scaler = joblib.load('scaler.pkl')
+model = joblib.load('lasso_model.pkl')
+
+@app.route('/predict', methods=['POST'])
+def predict():
+    data = request.json
+    features = np.array(data['features']).reshape(1, -1)
+    
+    # Transformation
+    scaled_features = scaler.transform(features)
+    
+    # Prédiction
+    prediction = model.predict(scaled_features)[0]
+    
+    return jsonify({'prediction': float(prediction)})
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=True)
+\end{lstlisting}
+
+\section{Synthèse MLOps et Monitoring}
+
+\subsection{Importance de Git, MLflow et Docker pour CI/CD}
+L'utilisation combinée de ces outils est fondamentale pour établir des chaînes CI/CD robustes :
+
+\begin{itemize}
+    \item \textbf{Git} : Gestion de version du code, collaboration, revue de code
+    \item \textbf{MLflow} : Tracking des expériences, gestion des artefacts, reproductibilité
+    \item \textbf{Docker} : Conteneurisation, environnement cohérent, déploiement portable
+\end{itemize}
+
+Cette combinaison permet d'automatiser le cycle de vie complet des modèles ML, de l'expérimentation à la production.
+
+\subsection{Monitoring en Production}
+Une fois le modèle déployé, plusieurs aspects doivent être surveillés :
+
+\subsubsection{Métriques de monitoring}
+\begin{enumerate}
+    \item \textbf{Dérive des données (Data Drift)} : Évolution de la distribution des données d'entrée
+    \begin{itemize}
+        \item Surveillance des statistiques descriptives (moyenne, écart-type)
+        \item Tests de Kolmogorov-Smirnov pour comparer les distributions
+        \item Surveillance des valeurs manquantes et des outliers
+    \end{itemize}
+    
+    \item \textbf{Dérive des concepts (Concept Drift)} : Changement de la relation entre les features et la target
+    \begin{itemize}
+        \item Performance en temps réel vs performance de validation
+        \item Surveillance des métrics clés (RMSE, R²) sur des fenêtres glissantes
+        \item Tests statistiques pour détecter les changements significatifs
+    \end{itemize}
+    
+    \item \textbf{Métriques opérationnelles} :
+    \begin{itemize}
+        \item Latence des prédictions
+        \item Taux d'erreurs de l'API
+        \item Disponibilité du service
+        \item Utilisation des ressources (CPU, mémoire)
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{Stratégies de monitoring}
+\begin{itemize}
+    \item Mise en place de dashboards (Grafana, Kibana)
+    \item Alerting automatique basé sur des seuils
+    \item Tests A/B pour comparer les versions du modèle
+    \item Retraining automatique en cas de dérive détectée
+\end{itemize}
+
+\section{Conclusion et Perspectives}
+
+Au terme de ce TP, nous avons non seulement amélioré la robustesse de nos prédictions grâce aux techniques de régularisation, mais nous avons également abordé les défis liés à l'industrialisation du Machine Learning.
+
+\subsection{Principaux enseignements}
+\begin{enumerate}
+    \item \textbf{Régularisation} : Ridge et LASSO permettent de contrôler le compromis biais-variance
+    \item \textbf{Parcimonie} : LASSO offre l'avantage supplémentaire de la sélection de variables
+    \item \textbf{MLOps} : La mise en production nécessite des outils spécifiques pour la gestion du cycle de vie
+    \item \textbf{Reproductibilité} : Docker et MLflow assurent la reproductibilité des expériences
+\end{enumerate}
+
+\subsection{Perspectives d'amélioration}
+Pour aller plus loin, plusieurs pistes pourraient être explorées :
+\begin{itemize}
+    \item Implémentation de l'Elastic Net combinant L1 et L2
+    \item Mise en place d'un pipeline CI/CD complet avec GitHub Actions
+    \item Ajout de monitoring avancé avec Prometheus et Grafana
+    \item Déploiement sur une plateforme cloud (AWS SageMaker, Azure ML)
+    \item Tests de robustesse et d'explicabilité du modèle
+\end{itemize}
+
+\subsection{Conclusion générale}
+La transition d'un script d'expérimentation vers une solution déployable (sérialisation, conteneurisation, monitoring) est une compétence critique pour tout ingénieur informaticien spécialisé en IA. Ce TP a permis d'acquérir les bases nécessaires pour concevoir des systèmes ML robustes, maintenables et évolutifs, allant de la recherche algorithmique à la mise en production industrielle.
+
+\section*{Références}
+\begin{enumerate}
+    \item \textbf{Hastie, T., Tibshirani, R., \& Friedman, J. (2009)} : The Elements of Statistical Learning (2nd ed.). Springer.
+    \item \textbf{Pedregosa, F. et al. (2011)} : Scikit-learn: Machine Learning in Python. Journal of Machine Learning Research.
+    \item \textbf{Zinkevich, M. (2017)} : Rules of Machine Learning: Best Practices for ML Engineering.
+    \item \textbf{MLflow Documentation} : \url{https://mlflow.org/}
+    \item \textbf{Docker Documentation} : \url{https://docs.docker.com/}
+\end{enumerate}
+
+\appendix
+\section{Annexe : Code Complet}
+Le code complet de ce TP, incluant le notebook Jupyter et les fichiers de configuration, est disponible sur le dépôt Git : \url{https://github.com/[username]/ML-Regression-MLOps}
+
+\end{document}

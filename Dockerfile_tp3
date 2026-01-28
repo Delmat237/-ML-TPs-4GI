@@ -1,0 +1,16 @@
+FROM python:3.9-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy the API code and the serialized models
+COPY app_tp3.py .
+COPY kmeans_model_tp3.pkl .
+COPY scaler_tp3.pkl .
+
+# Expose port 5001 (to differentiate from TP2's 5000)
+EXPOSE 5001
+
+CMD ["python", "app_tp3.py"]

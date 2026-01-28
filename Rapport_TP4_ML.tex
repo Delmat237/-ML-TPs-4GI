@@ -1,0 +1,139 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\geometry{margin=2.5cm}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+\title{
+    \vspace{-2cm}
+    \includegraphics[width=0.3\textwidth]{polytech_logo.png} \hfill \dots \\
+    \vspace{1cm}
+    \textbf{Rapport de TP 4 : Classification et Modèles Prédictifs} \\
+    \Large{Arbres de Décision, Boosting et Support Vector Machines (SVM)} \\
+    \vspace{0.5cm}
+}
+\author{
+    \textbf{Présenté par :} \\
+    AZANGUE LEONEL DELMAT \\
+    Matricule : 22P206 \\
+    4\textsuperscript{ème} année de Génie Informatique \\
+    \vspace{1cm} \\
+    \textbf{Sous la direction de :} \\
+    Dr Louis Fippo Fitime \\
+    \vspace{1cm} \\
+    \textbf{École Nationale Supérieure Polytechnique de Yaoundé (ENSPY)}
+}
+\date{Année Académique 2025-2026 \\ \today}
+
+\begin{document}
+
+\maketitle
+
+\newpage
+\tableofcontents
+\newpage
+
+
+\section{Introduction}
+La classification est une tâche fondamentale de l'apprentissage supervisé consistant à prédire l'appartenance d'une observation à une classe discrète. Ce TP explore deux approches majeures : les méthodes basées sur les arbres (Arbres de Décision et AdaBoost) et les méthodes basées sur les marges (SVM). L'objectif est d'implémenter ces algorithmes "from scratch" pour en comprendre la mécanique interne avant de les confronter aux implémentations optimisées de Scikit-learn.
+
+\section{Phase I : Arbres de Décision et Boosting}
+
+\subsection{Construction de l'Arbre de Décision}
+L'algorithme de construction repose sur le principe de la division récursive de l'espace des caractéristiques. Nous avons étudié les critères de pureté suivants :
+\begin{itemize}
+    \item \textbf{Entropie (Information Gain)} : Mesure le désordre ou l'incertitude dans un ensemble de données.
+    \item \textbf{Indice de Gini} : Probabilité de mal classifier un élément choisi aléatoirement.
+\end{itemize}
+L'implémentation a montré qu'un arbre profond tend à faire du surapprentissage (overfitting). Des techniques comme l'élagage (pruning) ou la limitation de la profondeur maximale sont nécessaires.
+
+\subsection{Ensemble Learning : AdaBoost}
+L'algorithme \textbf{AdaBoost (Adaptive Boosting)} a été implémenté en utilisant des "stumps" (arbres à un seul niveau) comme classifieurs faibles. Le principe consiste à ajuster les poids des observations mal classées à chaque itération pour forcer le modèle suivant à se concentrer sur les cas difficiles.
+
+\section{Phase II : Support Vector Machines (SVM)}
+
+\subsection{SVM Linéaire et Marge Maximale}
+L'objectif du SVM est de trouver l'hyperplan qui sépare les classes avec la plus grande marge possible. Nous avons distingué deux cas :
+\begin{itemize}
+    \item \textbf{Hard Margin} : Utilisé pour les données parfaitement linéairement séparables.
+    \item \textbf{Soft Margin} : Introduit des variables d'écart ($\xi$) et un paramètre de régularisation $C$ pour permettre des violations de marge, rendant le modèle robuste au bruit.
+\end{itemize}
+
+\subsection{Le Kernel Trick et la Non-Linéarité}
+Pour les données non linéairement séparables, nous avons exploité les fonctions noyaux (\textbf{Kernels}) :
+\begin{itemize}
+    \item \textbf{Noyau Polynomial} : Simule des caractéristiques de haut degré.
+    \item \textbf{Noyau RBF (Radial Basis Function)} : Projette les données dans un espace de dimension infinie.
+\end{itemize}
+Le "Kernel Trick" permet d'effectuer ces calculs dans l'espace d'origine sans jamais projeter explicitement les points, ce qui est très efficace en calcul.
+
+\section{Phase III : Analyse Comparative et Discussion}
+
+\subsection{Performance et Complexité}
+Nous avons comparé les modèles sur un jeu de données synthétique :
+\begin{table}[H]
+    \centering
+    \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Modèle} & \textbf{Force} & \textbf{Faiblesse} \\ \midrule
+    Arbre de Décision & Interprétabilité & Instabilité, Overfitting \\
+    AdaBoost & Puissance de prédiction & Sensible aux outliers \\
+    SVM (RBF) & Flexibilité, Robustesse & Coût en calcul ($O(n^2)$) \\ \bottomrule
+    \end{tabular}
+    \caption{Comparaison des modèles de classification}
+\end{table}
+
+\subsection{Observations sur les SVM}
+Le paramètre $C$ joue un rôle critique : un $C$ élevé privilégie la classification correcte des points d'entraînement (marge étroite), tandis qu'un $C$ faible privilégie une marge plus large au prix de quelques erreurs (meilleure généralisation).
+
+\section{Phase IV : Concepts Théoriques}
+
+\subsection{Vecteurs de Support}
+Les \textbf{Vecteurs de Support} sont les points de données les plus proches de l'hyperplan de séparation. Ce sont les seuls points qui influencent la position et l'orientation de l'hyperplan. La suppression des autres points ne modifierait pas le modèle, ce qui fait du SVM un algorithme parcimonieux.
+
+\subsection{Variables Xi ($\xi$)}
+Dans le cadre de la marge souple (Soft Margin), les variables $\xi$ quantifient l'erreur de classification ou la violation de la marge pour chaque point. Elles permettent de formuler un problème d'optimisation convexe résoluble par des méthodes de programmation quadratique.
+
+\section{Conclusion}
+Ce TP a permis de maîtriser les outils phares de la classification moderne. Si les arbres de décision offrent une vision transparente du processus de décision, les méthodes d'ensemble comme AdaBoost et les approches géométriques comme les SVM apportent la puissance nécessaire pour traiter des problèmes complexes et bruités de la vie réelle.
+
+\end{document}

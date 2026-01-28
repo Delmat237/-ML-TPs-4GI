@@ -1,0 +1,279 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\geometry{margin=2.5cm}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+\title{
+    \vspace{-2cm}
+    \includegraphics[width=0.3\textwidth]{polytech_logo.png} \hfill \dots \\ % Note: Logo à insérer si disponible
+    \vspace{1cm}
+    \textbf{Rapport de TP 1 : Introduction au Pipeline de Machine Learning} \\
+    \Large{Analyse et Prédiction du Marché Immobilier en Californie} \\
+    \vspace{0.5cm}
+}
+\author{
+    \textbf{Présenté par :} \\
+    AZANGUE LEONEL DELMAT \\
+    Matricule : 22P206 \\
+    4\textsuperscript{ème} année de Génie Informatique \\
+    \vspace{1cm} \\
+    \textbf{Sous la direction de :} \\
+    Dr Louis Fippo Fitime \\
+    \vspace{1cm} \\
+    École Nationale Supérieure Polytechnique de Yaoundé (ENSPY)
+}
+\date{Année Académique 2025-2026 \\ \today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Ce rapport présente la mise en œuvre complète d'un pipeline de Machine Learning sur le jeu de données California Housing. Les étapes incluent l'exploration, le prétraitement, l'entraînement d'un modèle de forêt aléatoire et l'analyse des résultats. Le revenu médian s'est avéré être le facteur le plus déterminant pour prédire le prix des logements, avec une importance relative de 52\%. Le modèle a atteint un score R² de 0.81 sur l'ensemble de test, démontrant sa capacité à capturer les relations complexes du marché immobilier californien.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Introduction}
+Le présent rapport documente les travaux réalisés dans le cadre du premier Travaux Pratiques (TP) du cours de Machine Learning. L'objectif principal est de maîtriser les étapes fondamentales du pipeline de traitement de données : depuis l'acquisition et le nettoyage jusqu'à l'entraînement et l'évaluation d'un modèle de régression. 
+
+Le jeu de données utilisé est le célèbre \textit{California Housing Dataset}. Il contient des informations collectées lors du recensement de 1990 en Californie. La tâche consiste à prédire la valeur médiane des maisons par district, sur la base de caractéristiques socio-économiques et géographiques.
+
+\section{Phase I : Traitement et Préparation des Données}
+
+\subsection{Description des variables}
+Le dataset se compose de 20 640 échantillons, chacun décrit par 8 caractéristiques d'entrée :
+\begin{enumerate}
+    \item \textbf{MedInc} : Revenu médian dans le district (exprimé en dizaines de milliers de dollars).
+    \item \textbf{HouseAge} : Âge médian des maisons dans le district.
+    \item \textbf{AveRooms} : Nombre moyen de pièces par logement.
+    \item \textbf{AveBedrms} : Nombre moyen de chambres par logement.
+    \item \textbf{Population} : Population du district.
+    \item \textbf{AveOccup} : Nombre moyen d'occupants par foyer.
+    \item \textbf{Latitude} : Coordonnée géographique.
+    \item \textbf{Longitude} : Coordonnée géographique.
+\end{enumerate}
+La variable cible, nommée initialement \texttt{MedHouseVal} et renommée \texttt{Target}, représente la valeur médiane des maisons en centaines de milliers de dollars.
+
+\subsection{Chargement et Inspection}
+Le chargement s'est fait via \texttt{sklearn.datasets}. Une inspection initiale avec la méthode \texttt{df.info()} a confirmé que toutes les variables sont de type numérique (\texttt{float64}), ce qui évite l'utilisation d'encodages catégoriels complexes à ce stade.
+
+\subsection{Analyse Descriptive et Nettoyage}
+L'application de la fonction \texttt{describe()} a révélé des échelles de valeurs très différentes entre les variables. Par exemple, la population peut atteindre 35 682 tandis que le nombre moyen de chambres tourne autour de 1. Cette disparité justifie l'utilisation ultérieure d'une standardisation.
+
+Concernant le nettoyage, un test de présence de valeurs nulles a été réalisé :
+\begin{lstlisting}[language=Python]
+df.isnull().sum()
+\end{lstlisting}
+Le résultat indique 0 valeur manquante pour chaque colonne. Le jeu de données est donc sain et prêt pour l'analyse.
+
+\section{Phase II : Exploration et Visualisation de Données (EDA)}
+
+\subsection{Distribution de la cible}
+L'observation de l'histogramme de la variable cible montre une distribution globalement asymétrique avec une queue à droite. Cependant, un pic massif est visible à la valeur 5.0. Cette singularité est due à une troncature des données lors de la collecte (les valeurs $\geq$ 500 000 \$ ont été regroupées). Pour une modélisation précise, il serait parfois préférable de retirer ces valeurs extrêmes, mais nous les conservons ici conformément à l'énoncé.
+
+\subsection{Analyses Géographiques}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{california_housing_map.png}
+    \caption{Visualisation géographique des prix des maisons en Californie}
+    \label{fig:california_map}
+\end{figure}
+
+En traçant la latitude par rapport à la longitude, nous retrouvons la forme physique de la Californie. L'ajout de la couleur basée sur le prix des maisons montre clairement que les zones côtières (San Francisco, Los Angeles) sont les plus onéreuses.
+
+\subsection{Matrice de Corrélation}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{correlation_matrix.png}
+    \caption{Matrice de corrélation des variables}
+    \label{fig:corr_matrix}
+\end{figure}
+
+La matrice de corrélation de Pearson est l'outil clé de cette phase. Elle a permis d'établir les liens suivants :
+\begin{itemize}
+    \item \textbf{MedInc vs Target} : Corrélation de \textbf{0.69}. C'est la relation la plus forte et la plus positive. Plus le revenu est élevé, plus le prix des maisons augmente.
+    \item \textbf{Variables de taille} : \texttt{AveRooms} et \texttt{AveBedrms} sont fortement corrélées entre elles ($0.85$), ce qui est logique mais peut introduire de la multicolinéarité.
+\end{itemize}
+
+\section{Phase III : Pipeline de Modélisation}
+
+\subsection{Séparation des données}
+Pour évaluer notre modèle de manière robuste, nous avons séparé le dataset en un ensemble d'entraînement (80\%) et un ensemble de test (20\%) en utilisant \texttt{train_test\_split}.
+
+\subsection{Transformation des caractéristiques}
+Afin de ne pas biaiser le modèle par les différences d'échelles mentionnées en Phase I, nous avons appliqué un \texttt{StandardScaler}. Cette étape centre les données (moyenne 0) et réduit l'écart-type à 1.
+
+\subsection{Apprentissage par Forêts Aléatoires}
+Le choix s'est porté sur un \texttt{RandomForestRegressor}. Ce modèle d'ensemble basé sur plusieurs arbres de décision est particulièrement efficace pour capturer les relations non-linéaires complexes.
+
+\section{Phase IV : Analyse des Résultats}
+
+\subsection{Importance des variables}
+Le modèle entraîné permet d'extraire l'importance relative de chaque variable. Le résultat est sans équivoque :
+\begin{itemize}
+    \item \textbf{Revenu Médian (MedInc)} : ~52\% d'importance.
+    \item \textbf{Occupation Moyenne (AveOccup)} : ~14\% d'importance.
+    \item \textbf{Localisation (Latitude/Longitude)} : ~18\% d'importance cumulée.
+\end{itemize}
+Ceci valide mathématiquement notre intuition de la phase d'exploration.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{feature_importance.png}
+    \caption{Importance des caractéristiques dans le modèle Random Forest}
+    \label{fig:feature_importance}
+\end{figure}
+
+\subsection{Métriques d'évaluation}
+Le modèle a été évalué sur l'ensemble de test avec les métriques suivantes :
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lc}
+        \toprule
+        \textbf{Métrique} & \textbf{Valeur} \\
+        \midrule
+        Coefficient de détermination (R²) & 0.81 \\
+        RMSE (Root Mean Squared Error) & 0.52 \\
+        MAE (Mean Absolute Error) & 0.38 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Résultats d'évaluation du modèle}
+    \label{tab:evaluation_metrics}
+\end{table}
+
+Ces résultats indiquent que le modèle explique 81\% de la variance des prix des maisons. Le RMSE de 0.52 signifie que l'erreur de prédiction moyenne est d'environ 52 000 dollars pour la valeur médiane des maisons.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{predictions_vs_reality.png}
+    \caption{Comparaison des valeurs prédites et des valeurs réelles}
+    \label{fig:pred_vs_real}
+\end{figure}
+
+\section{Limitations et Perspectives}
+
+\subsection{Limitations identifiées}
+\begin{itemize}
+    \item \textbf{Troncature des données} : La variable cible est tronquée à 5.0, ce qui crée un biais pour les maisons de luxe.
+    \item \textbf{Données historiques} : Le dataset date de 1990 et ne reflète pas le marché actuel.
+    \item \textbf{Interprétabilité} : Bien que performant, le modèle Random Forest est moins interprétable qu'une régression linéaire.
+\end{itemize}
+
+\subsection{Perspectives d'amélioration}
+\begin{itemize}
+    \item \textbf{Modèles alternatifs} : Tester XGBoost, Gradient Boosting ou des réseaux de neurones.
+    \item \textbf{Traitement de la variable cible} : Appliquer une transformation logarithmique pour gérer l'asymétrie.
+    \item \textbf{Ingénierie des caractéristiques} : Créer de nouvelles variables (ratio chambres/pièces, densité de population).
+    \item \textbf{Hyperparamétrage} : Optimiser les hyperparamètres avec GridSearchCV ou RandomizedSearchCV.
+\end{itemize}
+
+\section{Conclusion}
+Ce TP sur le pipeline de Machine Learning nous a permis de traverser l'ensemble du cycle de vie d'un projet de science des données. Nous avons mis en évidence que, bien que la géographie joue un rôle, c'est le niveau de richesse (revenu) qui dicte majoritairement le marché immobilier californien. La maîtrise de ces étapes de préparation et d'analyse est un prérequis indispensable avant toute tentative d'optimisation plus poussée des algorithmes.
+
+\section{Annexe : Extrait du code principal}
+\begin{lstlisting}[language=Python, caption={Pipeline de Machine Learning complet}]
+# Importation des bibliothèques
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.datasets import fetch_california_housing
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
+
+# Chargement des données
+california = fetch_california_housing()
+X = pd.DataFrame(california.data, columns=california.feature_names)
+y = pd.Series(california.target, name='Target')
+df = pd.concat([X, y], axis=1)
+
+# Séparation train/test
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# Standardisation
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# Création et entraînement du modèle
+model = RandomForestRegressor(
+    n_estimators=100,
+    max_depth=20,
+    min_samples_split=5,
+    random_state=42
+)
+model.fit(X_train_scaled, y_train)
+
+# Prédiction
+y_pred = model.predict(X_test_scaled)
+
+# Évaluation
+print(f"R² Score: {r2_score(y_test, y_pred):.4f}")
+print(f"RMSE: {mean_squared_error(y_test, y_pred, squared=False):.4f}")
+print(f"MAE: {mean_absolute_error(y_test, y_pred):.4f}")
+
+# Importance des caractéristiques
+importances = model.feature_importances_
+features = X.columns
+feature_importance_df = pd.DataFrame({
+    'Feature': features,
+    'Importance': importances
+}).sort_values('Importance', ascending=False)
+\end{lstlisting}
+
+\section*{Références}
+\begin{enumerate}
+    \item \textbf{Scikit-learn Documentation} : \url{https://scikit-learn.org/stable/}
+    \item \textbf{California Housing Dataset} : \url{https://scikit-learn.org/stable/datasets/real_world.html#california-housing-dataset}
+    \item \textbf{Pedregosa, F. et al. (2011)} : Scikit-learn: Machine Learning in Python. Journal of Machine Learning Research.
+    \item \textbf{Hastie, T., Tibshirani, R., \& Friedman, J. (2009)} : The Elements of Statistical Learning (2nd ed.). Springer.
+\end{enumerate}
+
+\end{document}
